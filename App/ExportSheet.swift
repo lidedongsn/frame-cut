@@ -27,6 +27,9 @@ struct ExportSheet: View {
         var parts = [resolutionName, "\(settings.frameRate) fps"]
         parts.append(settings.dynamicRange == .sdr ? "SDR" : settings.dynamicRange.displayName)
         parts.append(settings.effectiveCodec == .h264 ? "H.264" : "HEVC")
+        if settings.supportsEncodingSpeedPriority && settings.prioritizeEncodingSpeed {
+            parts.append(String(localized: "速度优先"))
+        }
         return parts.joined(separator: " · ")
     }
 
@@ -73,7 +76,9 @@ struct ExportSheet: View {
             Text(summary).font(.system(size: 15, weight: .semibold)).monospacedDigit()
             Text("输出 \(Int(outputSize.width))×\(Int(outputSize.height)) · 约 \(settings.bitrate(for: outputSize) / 1_000_000) Mbps · 时长 \(model.duration.displayString) · 无水印")
                 .font(.system(size: 11)).foregroundStyle(.secondary)
-            Text("已按素材自动选择，一般直接导出即可。").font(.system(size: 11)).foregroundStyle(.secondary)
+            if settings == ExportSettings.recommended(for: model.project) {
+                Text("已按素材自动选择，一般直接导出即可。").font(.system(size: 11)).foregroundStyle(.secondary)
+            }
         }
         if !model.project.subtitles.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
@@ -107,8 +112,15 @@ struct ExportSheet: View {
                         ForEach(ExportSettings.Codec.allCases, id: \.self) { Text($0.displayName).tag($0) }
                     }
                 }
+                if settings.supportsEncodingSpeedPriority {
+                    Toggle("HEVC 速度优先", isOn: $settings.prioritizeEncodingSpeed)
+                }
             }
             .formStyle(.grouped)
+            if settings.supportsEncodingSpeedPriority {
+                Text("开启后可缩短 HEVC 导出时间，画质可能有所下降。")
+                    .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
             if isHDRProject {
                 Text(rangeHint).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }

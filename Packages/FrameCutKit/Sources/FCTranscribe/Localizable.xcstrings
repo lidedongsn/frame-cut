@@ -11,6 +11,16 @@
         }
       }
     },
+    "无法写入模型位置：%@。请连接磁盘或重新选择文件夹。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can’t write to the model location at %@. Connect the drive or choose another folder."
+          }
+        }
+      }
+    },
     "自动" : {
       "localizations" : {
         "en" : {
@@ -27,6 +37,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "English"
+          }
+        }
+      }
+    },
+    "请等待字幕识别完成后再管理语音模型。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wait for transcription to finish before managing the speech model."
           }
         }
       }

@@ -30,6 +30,7 @@ final class TranscriberTests: XCTestCase {
         XCTAssertFalse(options.detectLanguage)
         XCTAssertEqual(WhisperKitTranscriber.decodingOptions(language: .auto).language, nil)
         XCTAssertTrue(WhisperKitTranscriber.decodingOptions(language: .auto).detectLanguage)
+        XCTAssertTrue(options.wordTimestamps)
     }
 
     /// 真实识别：需联网下载模型，设置 FC_TRANSCRIBE=1 时运行。
@@ -65,8 +66,54 @@ final class TranscriberTests: XCTestCase {
 }
 
 final class SubtitleSplitTests: XCTestCase {
+    func testTimedCaptionsKeepSpeechPauseAndRealWordStart() {
+        let source = segment("我想问一下，为什么画面更暗？今天的重点是字幕。", 0, 12.5)
+        let words = [segment("我想", 0.1, 0.5), segment("问一下，", 0.5, 1.05), segment("为什么", 1.25, 1.6),
+                     segment("画面更暗？", 1.6, 4.4), segment("今天的", 9.24, 9.6), segment("重点是字幕。", 9.6, 12.4)]
+        XCTAssertEqual(SubtitleSplitter.splitTimed([(source, words)]), [
+            segment("我想问一下，为什么画面更暗", 0.1, 4.4),
+            segment("今天的重点是字幕", 9.24, 12.4),
+        ])
+    }
+
+    func testTimedCaptionsKeepEnglishTokenizerFragmentsTogether() {
+        let text = "We show the new iPhone in the first segment and export the complete recording"
+        let fragments = ["We", "show", "the", "new", "i", "Phone", "in", "the", "first", "segment", "and", "export", "the", "complete", "recording"]
+        let words = fragments.enumerated().map { i, word in segment(word, Double(i) * 0.3, Double(i + 1) * 0.3) }
+        let lines = SubtitleSplitter.splitTimed([(segment(text, 0, 4.5), words)])
+        XCTAssertGreaterThan(lines.count, 1)
+        XCTAssertEqual(lines.map(\.text).joined(separator: " "), text)
+        XCTAssertEqual(lines.first?.start, .zero)
+        XCTAssertEqual(lines.last?.end, Time(seconds: 4.5))
+    }
+
+    func testMismatchedWordsFallBackToCompleteRecognitionText() {
+        let source = segment("今天字幕显示得很完整。", 1, 4)
+        XCTAssertEqual(SubtitleSplitter.splitTimed([(source, [segment("今天字幕", 1.2, 2)])]),
+                       [segment("今天字幕显示得很完整", 1, 4)])
+    }
+
+    func testTimedModelSegmentsPreserveOriginalSpacingAcrossBoundary() {
+        let lines = SubtitleSplitter.splitTimed([
+            (segment(" We use i", 0, 1), [segment("We", 0, 0.3), segment("use", 0.3, 0.7), segment("i", 0.7, 1)]),
+            (segment("Phone here.", 1, 2), [segment("Phone", 1, 1.3), segment("here.", 1.3, 2)]),
+        ])
+        XCTAssertEqual(lines, [segment("We use iPhone here", 0, 2)])
+    }
+
+    func testTimedShortMixedSentenceDoesNotSplitAtComma() {
+        let text = "这次我们用 iPhone 拍摄，最后在 FrameCut 里面导出"
+        let words = [segment("这次我们用", 0, 0.75), segment("iPhone", 0.75, 1), segment("拍摄，", 1, 1.4),
+                     segment("最后在", 1.55, 2), segment("FrameCut", 2, 2.6), segment("里面导出", 2.6, 3.2)]
+        XCTAssertEqual(SubtitleSplitter.splitTimed([(segment(text, 0, 3.2), words)]), [segment(text, 0, 3.2)])
+    }
+
+    private func segment(_ text: String, _ start: Double, _ end: Double) -> TranscriptSegment {
+        TranscriptSegment(start: Time(seconds: start), end: Time(seconds: end), text: text)
+    }
+
     func testSplitsAtPunctuationProportionally() {
-        let seg = TranscriptSegment(start: .zero, end: Time(seconds: 5), text: "大家好,今天我们去海边玩,天气非常好。")
+        let seg = TranscriptSegment(start: .zero, end: Time(seconds: 5), text: "大家好！今天我们去海边玩。天气非常好。")
         let lines = SubtitleSplitter.split(seg)
         XCTAssertEqual(lines.map(\.text), ["大家好", "今天我们去海边玩", "天气非常好"])
         XCTAssertEqual(lines.first?.start, .zero)
@@ -90,11 +137,130 @@ final class SubtitleSplitTests: XCTestCase {
 
     func testEnglishKeepsInnerSpaces() {
         let lines = SubtitleSplitter.split(TranscriptSegment(start: .zero, end: Time(seconds: 2), text: "Hello world, nice day."))
-        XCTAssertEqual(lines.map(\.text), ["Hello world", "nice day"])
+        XCTAssertEqual(lines.map(\.text), ["Hello world, nice day"])
+    }
+
+    func testShortChineseSentenceKeepsItsComma() {
+        let text = "如果你有时间，我们一起去海边看看吧。"
+        let lines = SubtitleSplitter.split(TranscriptSegment(start: .zero, end: Time(seconds: 3), text: text))
+        XCTAssertEqual(lines.map(\.text), ["如果你有时间，我们一起去海边看看吧"])
+    }
+
+    func testLongChineseSentencePrefersClauseBoundary() {
+        let text = "今天早上我们沿着海边走了很久，后来在山下的小店点了两碗热腾腾的面。"
+        let lines = SubtitleSplitter.split(TranscriptSegment(start: .zero, end: Time(seconds: 6), text: text))
+        XCTAssertEqual(lines.map(\.text), ["今天早上我们沿着海边走了很久", "后来在山下的小店点了两碗热腾腾的面"])
+    }
+
+    func testLongChineseSentenceKeepsWhyTogether() {
+        let text = "我今天回家重新看了一遍才想问为什么原片画面还是会比预览更亮"
+        let lines = SubtitleSplitter.split(TranscriptSegment(start: .zero, end: Time(seconds: 6), text: text))
+        XCTAssertEqual(lines.map(\.text).joined(), text)
+        XCTAssertTrue(lines.contains { $0.text.contains("为什么") })
+    }
+
+    func testLongEnglishClauseSplitsBetweenWords() {
+        let text = "We build better captions with more natural breaks every time"
+        let segment = TranscriptSegment(start: Time(seconds: 1), end: Time(seconds: 4), text: text + ".")
+        let lines = SubtitleSplitter.split(segment)
+        XCTAssertEqual(lines.count, 2)
+        XCTAssertEqual(lines.map(\.text).joined(separator: " "), text)
+        XCTAssertEqual(lines.first?.start, segment.start)
+        XCTAssertEqual(lines.last?.end, segment.end)
+        for (a, b) in zip(lines, lines.dropFirst()) { XCTAssertEqual(a.end, b.start) }
+    }
+
+    func testEnglishWordsStayWholeInMixedText() {
+        let lines = SubtitleSplitter.split(TranscriptSegment(start: .zero, end: Time(seconds: 3), text: "今天学习electroencephalographically的新方法。"))
+        XCTAssertEqual(lines.map(\.text), ["今天学习", "electroencephalographically", "的新方法"])
+    }
+
+    func testEnglishContractionsAndHyphenatedWordsStayWhole() {
+        for text in ["I was so surprised I couldn’t stop thinking about it",
+                     "Try the new state-of-the-art model for more natural subtitles"] {
+            let lines = SubtitleSplitter.split(TranscriptSegment(start: .zero, end: Time(seconds: 3), text: text))
+            XCTAssertGreaterThan(lines.count, 1)
+            XCTAssertEqual(lines.map(\.text).joined(separator: " "), text)
+        }
+    }
+
+    func testMergesUnfinishedSentenceAcrossAdjacentRecognitionSegments() {
+        let segments = [
+            TranscriptSegment(start: .zero, end: Time(seconds: 1), text: "我想知道为"),
+            TranscriptSegment(start: Time(seconds: 1.05), end: Time(seconds: 2), text: "什么字幕会这样。"),
+            TranscriptSegment(start: Time(seconds: 2.05), end: Time(seconds: 3), text: "这是一条新句子。"),
+        ]
+        XCTAssertEqual(SubtitleSplitter.split(segments), [
+            TranscriptSegment(start: .zero, end: Time(seconds: 2), text: "我想知道为什么字幕会这样"),
+            TranscriptSegment(start: Time(seconds: 2.05), end: Time(seconds: 3), text: "这是一条新句子"),
+        ])
+    }
+
+    func testKeepsRecognitionSegmentsApartAcrossAPause() {
+        let segments = [
+            TranscriptSegment(start: .zero, end: Time(seconds: 1), text: "Hello everyone"),
+            TranscriptSegment(start: Time(seconds: 1.5), end: Time(seconds: 2), text: "How are you"),
+        ]
+        XCTAssertEqual(SubtitleSplitter.split(segments), segments)
+    }
+
+    func testMergesAdjacentEnglishFragmentsWithASpace() {
+        let segments = [
+            TranscriptSegment(start: .zero, end: Time(seconds: 1), text: "We build better"),
+            TranscriptSegment(start: Time(seconds: 1.05), end: Time(seconds: 2), text: "captions."),
+        ]
+        XCTAssertEqual(SubtitleSplitter.split(segments), [
+            TranscriptSegment(start: .zero, end: Time(seconds: 2), text: "We build better captions"),
+        ])
     }
 }
 
 final class ModelStorageTests: XCTestCase {
+    func testCustomLocationPersistsAndCanResetToDefault() throws {
+        let fm = FileManager.default
+        let id = "fc-model-location-\(UUID())"
+        let parent = fm.temporaryDirectory.appendingPathComponent(id, isDirectory: true)
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: id))
+        defer {
+            defaults.removePersistentDomain(forName: id)
+            try? fm.removeItem(at: parent)
+        }
+        try fm.createDirectory(at: parent, withIntermediateDirectories: false)
+
+        try ModelStorage.setLocation(parent, in: defaults)
+        let selected = ModelStorage.selectedFolder(in: try XCTUnwrap(UserDefaults(suiteName: id)))
+        XCTAssertEqual(selected?.path, parent.path)
+        let directory = parent.appendingPathComponent("FrameCut Models", isDirectory: true)
+        XCTAssertEqual(try ModelStorage.prepareDirectory(for: selected).path, directory.path)
+
+        let missing = parent.appendingPathComponent("disconnected", isDirectory: true)
+        XCTAssertThrowsError(try ModelStorage.setLocation(missing, in: defaults))
+        XCTAssertFalse(fm.fileExists(atPath: missing.path))
+        XCTAssertEqual(ModelStorage.selectedFolder(in: defaults), selected)
+
+        try ModelStorage.setLocation(nil, in: defaults)
+        XCTAssertEqual(ModelStorage.directory(for: ModelStorage.selectedFolder(in: defaults)), ModelStorage.defaultDirectory)
+        XCTAssertTrue(fm.fileExists(atPath: directory.path))
+    }
+
+    func testDeletingDownloadsKeepsOtherFilesInCustomFolder() throws {
+        let fm = FileManager.default
+        let parent = fm.temporaryDirectory.appendingPathComponent("fc-model-delete-\(UUID())", isDirectory: true)
+        try fm.createDirectory(at: parent, withIntermediateDirectories: false)
+        defer { try? fm.removeItem(at: parent) }
+        let directory = try ModelStorage.prepareDirectory(for: parent)
+        let download = WhisperKitTranscriber.modelFolder(WhisperKitTranscriber.defaultVariant, in: directory)
+        try fm.createDirectory(at: download, withIntermediateDirectories: true)
+        try Data(count: 3000).write(to: download.appendingPathComponent("model.bin"))
+        let personalFile = directory.appendingPathComponent("notes.txt")
+        try Data(count: 2000).write(to: personalFile)
+
+        XCTAssertEqual(ModelStorage.downloadSize(in: directory), 3000)
+        try ModelStorage.deleteDownloads(in: directory)
+        XCTAssertEqual(ModelStorage.downloadSize(in: directory), 0)
+        XCTAssertTrue(fm.fileExists(atPath: personalFile.path))
+    }
+
     func testDirectorySizeAndDelete() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("fc-models-\(UUID())")
         let sub = dir.appendingPathComponent("models/a", isDirectory: true)

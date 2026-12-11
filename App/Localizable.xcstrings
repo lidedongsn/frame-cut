@@ -61,12 +61,32 @@
         }
       }
     },
+    "FrameCut 会在所选文件夹下使用 FrameCut Models 子文件夹。已有模型会保留在原位置。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FrameCut uses a FrameCut Models subfolder. Existing models stay where they are."
+          }
+        }
+      }
+    },
     "Georgia 斜体" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Georgia Italic"
+          }
+        }
+      }
+    },
+    "HEVC 速度优先" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Faster HEVC Encoding"
           }
         }
       }
@@ -1536,6 +1556,16 @@
         }
       }
     },
+    "恢复默认" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use Default"
+          }
+        }
+      }
+    },
     "我的 LUT" : {
       "localizations" : {
         "en" : {
@@ -2166,6 +2196,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kaiti Black"
+          }
+        }
+      }
+    },
+    "模型存放位置" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Model Location"
           }
         }
       }
@@ -3044,6 +3084,26 @@
         }
       }
     },
+    "开启后可缩短 HEVC 导出时间，画质可能有所下降。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Speeds up HEVC exports and may reduce video quality."
+          }
+        }
+      }
+    },
+    "速度优先" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Speed Priority"
+          }
+        }
+      }
+    },
     "速度" : {
       "localizations" : {
         "en" : {
@@ -3160,6 +3220,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mute"
+          }
+        }
+      }
+    },
+    "选择文件夹…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose…"
+          }
+        }
+      }
+    },
+    "选择模型存放位置" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose Model Location"
           }
         }
       }

@@ -1,8 +1,22 @@
+import AVFoundation
 import FCCore
 @testable import FCEngine
+import VideoToolbox
 import XCTest
 
 final class AdaptiveSettingsTests: XCTestCase {
+    func testEncodingSpeedPriorityIsOptInForSdrHevc() {
+        func priority(_ settings: ExportSettings) -> Bool? {
+            let video = Exporter.videoSettings(settings, size: CGSize(width: 1_920, height: 1_080))
+            let compression = video[AVVideoCompressionPropertiesKey] as? [String: Any]
+            return compression?[kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality as String] as? Bool
+        }
+        XCTAssertNil(priority(ExportSettings(codec: .hevc)))
+        XCTAssertEqual(priority(ExportSettings(codec: .hevc, prioritizeEncodingSpeed: true)), true)
+        XCTAssertNil(priority(ExportSettings(codec: .h264, prioritizeEncodingSpeed: true)))
+        XCTAssertNil(priority(ExportSettings(codec: .hevc, dynamicRange: .hlg, prioritizeEncodingSpeed: true)))
+    }
+
     private func project(_ sizes: [(Int, Int)], hdr: HDRFormat? = nil, frameRate: Int = 30) -> Project {
         var p = Project(name: "t")
         for (w, h) in sizes {

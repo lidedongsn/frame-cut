@@ -3,39 +3,93 @@ import FCCore
 import FCTranscribe
 import SwiftUI
 
-/// 语音模型占用与删除。
+/// 语音模型位置、占用与删除。
 private struct ModelStorageRow: View {
     @Bindable var model: EditorModel
+    @State private var directory = WhisperKitTranscriber.modelsDirectory
     @State private var size: Int64 = 0
     @State private var confirmDelete = false
+    @State private var isUpdating = false
+    @State private var storageError: String?
 
     var body: some View {
-        HStack(spacing: 6) {
-            if size > 0 {
-                Text("语音模型已下载 · \(ByteCountFormatter.string(fromByteCount: size, countStyle: .file))")
-                Button("删除") { confirmDelete = true }
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 6) {
+                if size > 0 {
+                    Text("语音模型已下载 · \(ByteCountFormatter.string(fromByteCount: size, countStyle: .file))")
+                    Button("删除") { confirmDelete = true }
+                        .buttonStyle(.plain).foregroundStyle(Theme.accent)
+                        .disabled(controlsDisabled)
+                } else {
+                    Text("首次识别需下载约 \(WhisperKitTranscriber.downloadSizeMB) MB 语音模型")
+                }
+            }
+
+            HStack(spacing: 8) {
+                Text("模型存放位置").foregroundStyle(Theme.secondary)
+                Spacer(minLength: 4)
+                if directory != WhisperKitTranscriber.defaultModelsDirectory {
+                    Button("恢复默认") { changeLocation(nil) }
+                        .buttonStyle(.plain).foregroundStyle(Theme.accent)
+                        .disabled(controlsDisabled)
+                }
+                Button("选择文件夹…") { chooseLocation() }
                     .buttonStyle(.plain).foregroundStyle(Theme.accent)
-                    .disabled(isRunning)
-            } else {
-                Text("首次识别需下载约 \(WhisperKitTranscriber.downloadSizeMB) MB 语音模型")
+                    .disabled(controlsDisabled)
+            }
+            Text(verbatim: (directory.path as NSString).abbreviatingWithTildeInPath)
+                .lineLimit(1).truncationMode(.middle)
+                .textSelection(.enabled)
+                .help(Text(verbatim: directory.path))
+            if let storageError {
+                Text(storageError).foregroundStyle(.orange)
             }
         }
         .font(.system(size: 10))
-        .foregroundStyle(Theme.tertiary)
-        .task(id: model.transcribeState.isRunning) { size = WhisperKitTranscriber.modelDiskSize }
+        .foregroundStyle(Theme.secondary)
+        .task(id: model.transcribeState.isRunning) { refreshStorage() }
         .confirmationDialog("删除语音模型？", isPresented: $confirmDelete) {
             Button("删除", role: .destructive) {
-                Task {
-                    try? await WhisperKitTranscriber.shared.deleteModel()
-                    size = WhisperKitTranscriber.modelDiskSize
-                }
+                updateStorage { try await WhisperKitTranscriber.shared.deleteModel() }
             }
         } message: {
             Text("释放约 \(ByteCountFormatter.string(fromByteCount: size, countStyle: .file)) 磁盘空间，已生成的字幕不受影响。下次识别字幕时会重新下载。")
         }
     }
 
-    private var isRunning: Bool { model.transcribeState.isRunning }
+    private var controlsDisabled: Bool { model.transcribeState.isRunning || isUpdating }
+
+    private func chooseLocation() {
+        let panel = NSOpenPanel()
+        panel.title = String(localized: "选择模型存放位置")
+        panel.message = String(localized: "FrameCut 会在所选文件夹下使用 FrameCut Models 子文件夹。已有模型会保留在原位置。")
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.directoryURL = directory.deletingLastPathComponent()
+        guard panel.runModal() == .OK, let folder = panel.url else { return }
+        changeLocation(folder)
+    }
+
+    private func changeLocation(_ folder: URL?) {
+        updateStorage { try await WhisperKitTranscriber.shared.setModelLocation(folder) }
+    }
+
+    private func updateStorage(_ operation: @escaping () async throws -> Void) {
+        guard !controlsDisabled else { return }
+        isUpdating = true
+        storageError = nil
+        Task {
+            defer { isUpdating = false }
+            do { try await operation() } catch { storageError = error.localizedDescription }
+            refreshStorage()
+        }
+    }
+
+    private func refreshStorage() {
+        directory = WhisperKitTranscriber.modelsDirectory
+        size = WhisperKitTranscriber.modelDiskSize
+    }
 }
 
 /// 字幕：自动识别、逐条校对、全局样式。

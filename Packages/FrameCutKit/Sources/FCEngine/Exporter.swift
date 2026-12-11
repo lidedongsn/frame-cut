@@ -14,16 +14,21 @@ public struct ExportSettings: Equatable, Sendable {
     public var frameRate: Int
     public var codec: Codec
     public var dynamicRange: DynamicRangeOutput
+    public var prioritizeEncodingSpeed: Bool
 
-    public init(shortSide: Int = 1080, frameRate: Int = 30, codec: Codec = .h264, dynamicRange: DynamicRangeOutput = .sdr) {
+    public init(shortSide: Int = 1080, frameRate: Int = 30, codec: Codec = .h264, dynamicRange: DynamicRangeOutput = .sdr,
+                prioritizeEncodingSpeed: Bool = false) {
         self.shortSide = shortSide
         self.frameRate = frameRate
         self.codec = codec
         self.dynamicRange = dynamicRange
+        self.prioritizeEncodingSpeed = prioritizeEncodingSpeed
     }
 
     /// HDR 只能用 HEVC（Main10）。
     public var effectiveCodec: Codec { dynamicRange.isHDR ? .hevc : codec }
+
+    public var supportsEncodingSpeedPriority: Bool { effectiveCodec == .hevc && dynamicRange == .sdr }
 
     /// 按像素数 × 帧率估算码率（bit/s）。
     public func bitrate(for size: CGSize) -> Int {
@@ -132,6 +137,9 @@ public final class Exporter: @unchecked Sendable {
             AVVideoExpectedSourceFrameRateKey: settings.frameRate,
             AVVideoMaxKeyFrameIntervalKey: settings.frameRate * 2,
         ]
+        if settings.supportsEncodingSpeedPriority && settings.prioritizeEncodingSpeed {
+            compression[kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality as String] = true
+        }
         if range.isHDR {
             compression[AVVideoProfileLevelKey] = kVTProfileLevel_HEVC_Main10_AutoLevel as String
             // 由编码器按输出色彩空间自动写入 HDR 元数据（如杜比视界 / HDR10）

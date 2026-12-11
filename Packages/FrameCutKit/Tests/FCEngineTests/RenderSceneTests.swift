@@ -4,6 +4,21 @@ import CoreImage
 import XCTest
 
 final class RenderSceneTests: XCTestCase {
+    func testCaptionWrapsOnNarrowCanvasWithoutAddingATimelineCue() throws {
+        let style = SubtitleStyle()
+        let caption = "今天我们沿着海岸线，慢慢走到了码头"
+        let portrait = CGSize(width: 360, height: 640)
+        let landscape = CGSize(width: 1_136, height: 640)
+        let narrow = SubtitleRenderer.fittedCaption(caption, style: style, canvas: portrait)
+        XCTAssertEqual(narrow.text.split(separator: "\n").count, 2)
+        XCTAssertEqual(narrow.text.replacingOccurrences(of: "\n", with: ""), caption)
+        XCTAssertEqual(SubtitleRenderer.fittedCaption(caption, style: style, canvas: landscape).text, caption)
+        let subtitle = Subtitle(start: .zero, end: Time(seconds: 3), text: caption)
+        let layout = SubtitleRenderer.layout([subtitle], style: style, canvas: portrait)
+        XCTAssertEqual(layout.count, 1)
+        XCTAssertLessThanOrEqual(try XCTUnwrap(layout.first).rect.width, portrait.width * 0.9 + 1)
+    }
+
     /// 字幕时间重叠时两条都显示，按开始时间从上到下排开，不叠在一起。
     func testOverlappingSubtitlesStackVertically() {
         let a = Subtitle(start: Time(seconds: 0), end: Time(seconds: 3), text: "第一条")
