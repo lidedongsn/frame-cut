@@ -84,6 +84,19 @@ final class CompositionTests: XCTestCase {
         } catch CompositionError.empty {}
     }
 
+    func testMissingAssetThrowsUnlessSkipped() async throws {
+        var p = try await Fixtures.project(["landscape_10s.mp4", "landscape_10s.mp4"])
+        p.relinkAsset(id: p.assets[0].id, to: "/tmp/framecut-missing.mp4", bookmark: nil)
+        let size = CGSize(width: 640, height: 360)
+        do {
+            _ = try await CompositionBuilder.build(project: p, renderSize: size)
+            XCTFail("应抛 missingAsset")
+        } catch CompositionError.missingAsset {}
+        // 预览：缺失素材留黑场，时长不变
+        let built = try await CompositionBuilder.build(project: p, renderSize: size, skipMissingAssets: true)
+        XCTAssertEqual(built.duration.seconds, 20, accuracy: 0.05)
+    }
+
     func testRenderFrameNotBlank() async throws {
         let p = try await Fixtures.project(["landscape_10s.mp4"])
         let img = try await Fixtures.frame(p, at: 5)

@@ -73,6 +73,8 @@ final class EditorModel {
     @ObservationIgnored private var keyMonitor: Any?
     @ObservationIgnored private var seekTarget: Time?
     @ObservationIgnored private var isSeeking = false
+    /// 本次打开已提醒过的缺失素材，不再重复弹窗。
+    @ObservationIgnored private var acknowledgedMissing = Set<UUID>()
 
     init(project: Project, packageURL: URL) {
         store = EditorStore(project: project)
@@ -205,7 +207,7 @@ final class EditorModel {
             return
         }
         do {
-            let next = try await CompositionBuilder.build(project: project, renderSize: size)
+            let next = try await CompositionBuilder.build(project: project, renderSize: size, skipMissingAssets: true)
             guard !Task.isCancelled, project == store.project else { return }
             let item = AVPlayerItem(asset: next.composition)
             item.videoComposition = next.makeVideoComposition(project: renderProject(project), renderSize: size, output: output)
@@ -218,8 +220,6 @@ final class EditorModel {
             player.replaceCurrentItem(with: item)
             seek(to: Time.min(playhead, duration))
             if wasPlaying { player.play() }
-        } catch CompositionError.missingAsset {
-            checkMissingAssets() // 由“重新定位”窗口提示，不再弹错误框
         } catch {
             errorMessage = error.localizedDescription
             Log.project.error("预览构建失败：\(error.localizedDescription, privacy: .public)")
@@ -671,6 +671,21 @@ final class EditorModel {
 
     func checkMissingAssets() {
         missingAssets = project.missingAssets { FileManager.default.fileExists(atPath: $0) }
+            .filter { !acknowledgedMissing.contains($0.id) }
+    }
+
+    /// 关闭缺失素材提醒；本次打开不再为这些素材弹窗（预览中留黑场/静音）。
+    func dismissMissingAssets() {
+        acknowledgedMissing.formUnion(missingAssets.map(\.id))
+        missingAssets = []
+    }
+
+    /// 把找不到的素材从工程中移除（连同时间线上的片段），可撤销。
+    func removeMissingAssets(_ assets: [MediaAsset]) {
+        let ids = Set(assets.map(\.id))
+        acknowledgedMissing.formUnion(ids)
+        store.perform { p in ids.forEach { p.removeAsset(id: $0) } }
+        missingAssets.removeAll { ids.contains($0.id) }
     }
 
     func relink(_ asset: MediaAsset) {

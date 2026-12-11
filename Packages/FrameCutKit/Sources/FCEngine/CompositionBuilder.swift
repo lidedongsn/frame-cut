@@ -173,14 +173,18 @@ public enum CompositionBuilder {
         return StructureKey(parts: parts)
     }
 
-    public static func build(project: Project, renderSize: CGSize, includeMusic: Bool = true) async throws -> BuiltComposition {
+    /// skipMissingAssets：找不到的素材留空（黑场/静音）而不是报错，供预览使用；导出仍应报错。
+    public static func build(project: Project, renderSize: CGSize, includeMusic: Bool = true, skipMissingAssets: Bool = false) async throws -> BuiltComposition {
         let layout = TimelineLayout(project: project)
         guard !layout.placements.isEmpty, layout.duration > .zero else { throw CompositionError.empty }
 
         let composition = AVMutableComposition()
         var assets: [String: AVURLAsset] = [:]
-        func avAsset(_ asset: MediaAsset) throws -> AVURLAsset {
-            guard FileManager.default.fileExists(atPath: asset.path) else { throw CompositionError.missingAsset(asset.name) }
+        func avAsset(_ asset: MediaAsset) throws -> AVURLAsset? {
+            guard FileManager.default.fileExists(atPath: asset.path) else {
+                if skipMissingAssets { return nil }
+                throw CompositionError.missingAsset(asset.name)
+            }
             if let a = assets[asset.path] { return a }
             let a = AVURLAsset(url: asset.url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
             assets[asset.path] = a
@@ -200,7 +204,7 @@ public enum CompositionBuilder {
         for placement in layout.placements {
             guard let clip = project.mainClip(id: placement.clipID), let asset = project.asset(id: clip.assetID) else { continue }
             guard asset.kind == .video else { continue }
-            let av = try avAsset(asset)
+            guard let av = try avAsset(asset) else { continue }
             let wanted = CMTimeRange(start: clip.sourceIn.cmTime, end: clip.sourceOut.cmTime)
 
             if let srcVideo = try await av.loadTracks(withMediaType: .video).first,
@@ -237,8 +241,8 @@ public enum CompositionBuilder {
         if includeMusic {
             for clip in project.musicTrack {
                 guard let asset = project.asset(id: clip.assetID) else { continue }
-                let av = try avAsset(asset)
-                guard let src = try await av.loadTracks(withMediaType: .audio).first,
+                guard let av = try avAsset(asset),
+                      let src = try await av.loadTracks(withMediaType: .audio).first,
                       let track = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else { continue }
                 let srcRange = try await src.load(.timeRange)
                 let range = CMTimeRange(start: clip.sourceIn.cmTime, end: clip.sourceOut.cmTime).intersection(srcRange)

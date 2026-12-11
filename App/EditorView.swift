@@ -49,7 +49,7 @@ struct EditorView: View {
         .sheet(isPresented: $model.showExport) {
             ExportSheet(model: model)
         }
-        .sheet(isPresented: Binding(get: { !model.missingAssets.isEmpty }, set: { if !$0 { model.missingAssets = [] } })) {
+        .sheet(isPresented: Binding(get: { !model.missingAssets.isEmpty }, set: { if !$0 { model.dismissMissingAssets() } })) {
             MissingAssetsSheet(model: model)
         }
         .overlay(alignment: .top) {
@@ -222,7 +222,7 @@ private struct MissingAssetsSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("有素材找不到了").font(.headline)
-            Text("这些文件可能被移动或删除。重新定位后即可继续编辑。")
+            Text("这些文件可能被移动或删除。可以重新定位，或从工程中移除（时间线上用到的片段一起删除，可用 ⌘Z 撤销）。")
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
             ForEach(model.missingAssets) { asset in
@@ -234,11 +234,15 @@ private struct MissingAssetsSheet: View {
                     }
                     Spacer()
                     Button("重新定位…") { model.relink(asset) }
+                    Button("移除") { model.removeMissingAssets([asset]) }
                 }
             }
             HStack {
+                if model.missingAssets.count > 1 {
+                    Button("全部移除") { model.removeMissingAssets(model.missingAssets) }
+                }
                 Spacer()
-                Button("稍后处理") { model.missingAssets = [] }
+                Button("稍后处理") { model.dismissMissingAssets() }
             }
         }
         .padding(20)

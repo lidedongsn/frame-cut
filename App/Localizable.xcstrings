@@ -468,6 +468,16 @@
         }
       }
     },
+    "全部移除" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove All"
+          }
+        }
+      }
+    },
     "共 %lld 个人声区间，在时间线「人声」行里拖动、拖两端调整，右键删除。" : {
       "localizations" : {
         "en" : {
@@ -2592,6 +2602,16 @@
         }
       }
     },
+    "移除" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove"
+          }
+        }
+      }
+    },
     "稍后处理" : {
       "localizations" : {
         "en" : {
@@ -3064,12 +3084,12 @@
         }
       }
     },
-    "这些文件可能被移动或删除。重新定位后即可继续编辑。" : {
+    "这些文件可能被移动或删除。可以重新定位，或从工程中移除（时间线上用到的片段一起删除，可用 ⌘Z 撤销）。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "These files may have been moved or deleted. Locate them to keep editing."
+            "value" : "These files may have been moved or deleted. Locate them, or remove them from the project (clips that use them are removed too; ⌘Z to undo)."
           }
         }
       }
